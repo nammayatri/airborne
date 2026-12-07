@@ -27,7 +27,7 @@ on:
 jobs:
   publish-android:
     if: ${{ github.event.inputs.publish_android == 'true' }}
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64, rasmalai-new]
     permissions:
       contents: read
       id-token: write
@@ -58,8 +58,14 @@ jobs:
         env:
           SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
         run: |
-          echo "$SIGNING_KEY" | base64 -d > /tmp/key.asc
-          gpg --batch --import /tmp/key.asc
+          # Self-hosted runners persist between jobs: keep the keyring and key
+          # file in RUNNER_TEMP (wiped after each job), not in ~/.gnupg or /tmp.
+          export GNUPGHOME="$RUNNER_TEMP/gnupg"
+          mkdir -p -m 700 "$GNUPGHOME"
+          echo "GNUPGHOME=$GNUPGHOME" >> "$GITHUB_ENV"
+          echo "$SIGNING_KEY" | base64 -d > "$RUNNER_TEMP/key.asc"
+          gpg --batch --import "$RUNNER_TEMP/key.asc"
+          rm -f "$RUNNER_TEMP/key.asc"
           {
             echo "DECODED_SIGNING_KEY<<EOF"
             echo "$SIGNING_KEY" | base64 -d
@@ -80,10 +86,11 @@ jobs:
 
   publish-ios:
     if: ${{ github.event.inputs.publish_ios == 'true' }}
-    runs-on: macos-latest
+    runs-on: [self-hosted, macOS, ARM64, ios-release]
     permissions:
       contents: write
     env:
+      BUILD_DIR: ${{ github.workspace }}/../airborne-ios-build
       PODSPEC_PATH: airborne_sdk_iOS/hyper-ota/Airborne-Framework/AirborneNY.podspec
       SPEC_REPO_NAME: nammayatri-specs
       SPEC_REPO_URL: https://github.com/nammayatri/ny-cocoapods-specs.git
@@ -108,20 +115,20 @@ jobs:
 
       - name: Build xcframework
         run: |
-          rm -rf /tmp/airborne-build
+          rm -rf "$BUILD_DIR"
           cd airborne_sdk_iOS/hyper-ota
           xcodebuild -project Airborne.xcodeproj \
             -scheme AirborneAggregate \
             -configuration Release \
-            -derivedDataPath /tmp/airborne-build \
+            -derivedDataPath "$BUILD_DIR" \
             -quiet
-          test -d /tmp/airborne-build/Build/Products/AirborneNY.xcframework
+          test -d "$BUILD_DIR/Build/Products/AirborneNY.xcframework"
 
       - name: Zip xcframework
         run: |
-          rm -f /tmp/airborne-build/Build/Products/AirborneNY.xcframework.zip
-          (cd /tmp/airborne-build/Build/Products && zip -ryq AirborneNY.xcframework.zip AirborneNY.xcframework)
-          ls -lh /tmp/airborne-build/Build/Products/AirborneNY.xcframework.zip
+          rm -f "$BUILD_DIR/Build/Products/AirborneNY.xcframework.zip"
+          (cd "$BUILD_DIR/Build/Products" && zip -ryq AirborneNY.xcframework.zip AirborneNY.xcframework)
+          ls -lh "$BUILD_DIR/Build/Products/AirborneNY.xcframework.zip"
 
       - name: Tag the version
         run: |
@@ -135,18 +142,19 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release create "v${{ github.event.inputs.ios_version }}" \
-            /tmp/airborne-build/Build/Products/AirborneNY.xcframework.zip \
+            "$BUILD_DIR/Build/Products/AirborneNY.xcframework.zip" \
             --repo "$GITHUB_REPOSITORY" \
             --title "Airborne iOS SDK v${{ github.event.inputs.ios_version }}" \
             --notes "Airborne iOS xcframework v${{ github.event.inputs.ios_version }}"
 
-      - name: Configure git auth for spec repo
-        env:
-          SPEC_TOKEN: ${{ secrets.COCOAPODS_SPEC_TOKEN }}
-        run: |
-          git config --global url."https://x-access-token:${SPEC_TOKEN}@github.com/".insteadOf "https://github.com/"
-
       - name: Push spec to nammayatri-specs
+        # Token is injected via GIT_CONFIG_* so it only lives for this step's
+        # processes. `git config --global` would leave it in the self-hosted
+        # Mac's ~/.gitconfig for every later job to read.
+        env:
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: url.https://x-access-token:${{ secrets.COCOAPODS_SPEC_TOKEN }}@github.com/.insteadOf
+          GIT_CONFIG_VALUE_0: https://github.com/
         run: |
           pod repo add "$SPEC_REPO_NAME" "$SPEC_REPO_URL" 2>/dev/null \
             || pod repo update "$SPEC_REPO_NAME"
@@ -160,7 +168,7 @@ jobs:
       always() &&
       needs.publish-android.result != 'failure' &&
       needs.publish-ios.result != 'failure'
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64, rasmalai-new]
     permissions:
       contents: write
     steps:
@@ -229,7 +237,7 @@ jobs:
 
       - name: Stage built plugin in temp dir
         run: |
-          BRANCH_DIR=$(mktemp -d)
+          BRANCH_DIR=$(mktemp -d "$RUNNER_TEMP/rn-dist.XXXXXX")
           rsync -a \
             --exclude='node_modules' \
             --exclude='.git' \
@@ -263,7 +271,7 @@ jobs:
       (needs.publish-android.result == 'success'
        || needs.publish-ios.result == 'success'
        || needs.publish-rn-dist.result == 'success')
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64, rasmalai-new]
     permissions:
       contents: write
     steps:
