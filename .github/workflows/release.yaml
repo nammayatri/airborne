@@ -253,7 +253,8 @@ jobs:
 
       - name: Push to versioned rn-dist branch
         env:
-          GH_TOKEN: ${{ secrets.COCOAPODS_SPEC_TOKEN }}
+          # Same-repo push: the job's own GITHUB_TOKEN (contents: write) is enough.
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           cd "$BRANCH_DIR"
           git init -b "rn-dist/v${{ github.event.inputs.rn_version }}"
