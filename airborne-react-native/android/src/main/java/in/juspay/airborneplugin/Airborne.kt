@@ -69,6 +69,10 @@ class Airborne(
             Log.w(TAG, "Airborne already initialized for '$namespace'; ignoring duplicate construction")
         }
         applicationManager.shouldUpdate = airborneInterface.enableBootDownload()
+        // The host process also starts for pushes and background work, where
+        // no JS runs and the bundle cannot be confirmed. Count a trial attempt
+        // only when the bundle path is handed out (see getBundlePath).
+        applicationManager.countTrialBootOnLoad = false
         persistWorkerConfig(context, namespace, releaseConfigUrl, airborneInterface.getDimensions())
         val chimeConfig = airborneInterface.getChimeConfig()
         OtaFunnel.persistConfig(
@@ -113,6 +117,7 @@ class Airborne(
     @Keep
     fun getBundlePath(): String {
         val filePath = applicationManager.getIndexBundlePath()
+        applicationManager.recordBundleLaunch()
         return filePath.ifEmpty { "assets://${applicationManager.getBundledIndexPath().ifEmpty { "index.android.bundle" }}" }
     }
 

@@ -43,6 +43,7 @@ import java.util.concurrent.Callable
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentMap
 import java.util.concurrent.Future
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.net.ssl.SSLSocketFactory
 import javax.net.ssl.X509TrustManager
 
@@ -57,6 +58,17 @@ class ApplicationManager(
 ) {
     @Volatile
     var shouldUpdate = true
+
+    /**
+     * When true (default, legacy), every [loadApplication] counts as a trial
+     * boot of an unconfirmed bundle. Set to false, before [loadApplication],
+     * in hosts whose process can start without running the bundle (push,
+     * WorkManager, receivers); those hosts must call [recordBundleLaunch] when
+     * they hand the bundle to the runtime.
+     */
+    @Volatile
+    var countTrialBootOnLoad = true
+    private val bundleLaunchRecorded = AtomicBoolean(false)
     private lateinit var netUtils: NetUtils
     @Volatile
     private var releaseConfig: ReleaseConfig? = null
@@ -142,7 +154,8 @@ class ApplicationManager(
                     }
                 }
                 releaseConfig?.let { resolved ->
-                    if (rollbackStore.evaluateBoot(resolved.pkg.version) == BootDecision.ROLLED_BACK) {
+                    val decision = rollbackStore.evaluateBoot(resolved.pkg.version, countTrialBootOnLoad)
+                    if (decision == BootDecision.ROLLED_BACK) {
                         releaseConfig = readReleaseConfig(contextRef)
                     }
                 }
@@ -543,6 +556,26 @@ class ApplicationManager(
     fun markBundleSafe() {
         val version = loadedPackageVersion ?: return
         rollbackStore.markSafe(version)
+    }
+
+    /**
+     * Tell the SDK the loaded bundle is being handed to the runtime. Counts
+     * one trial attempt if that bundle is still unconfirmed. Safe to call
+     * repeatedly: only the first call in a process counts. No-op unless
+     * [countTrialBootOnLoad] is false. Blocks until [loadApplication] has
+     * resolved the bundle.
+     */
+    fun recordBundleLaunch() {
+        if (countTrialBootOnLoad || !bootStarted) return
+        try {
+            loadWaitTask.get()
+            // Claimed only after the wait, so a failed wait leaves the launch
+            // to be counted by the next caller.
+            if (!bundleLaunchRecorded.compareAndSet(false, true)) return
+            rollbackStore.recordTrialLaunch(loadedPackageVersion)
+        } catch (e: Exception) {
+            Log.e(TAG, "recordBundleLaunch failed", e)
+        }
     }
 
     private sealed class RCFetchResult {

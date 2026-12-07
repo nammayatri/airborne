@@ -93,15 +93,33 @@ internal class RollbackStore(
         writeKv(KEY_TRIAL_ATTEMPTS, "0")
     }
 
-    fun evaluateBoot(activeVersion: String): BootDecision {
+    /**
+     * Decide at SDK init whether the active bundle may be loaded.
+     *
+     * @param countAttempt true (legacy) counts this call as a trial boot, so
+     *   every process start uses up an attempt. Hosts whose process is also
+     *   started in the background (push, WorkManager, receivers) never run the
+     *   bundle on those starts and cannot confirm it, so they must pass false
+     *   and call [recordTrialLaunch] when the bundle is actually handed to the
+     *   runtime. Otherwise a healthy bundle is rolled back unseen.
+     */
+    fun evaluateBoot(activeVersion: String, countAttempt: Boolean = true): BootDecision {
         val trial = trialVersion()
         if (trial.isEmpty()) return BootDecision.NORMAL
         if (trial != activeVersion || trial == safeVersion()) {
             clearTrial()
             return BootDecision.NORMAL
         }
-        val attempts = recordBootAttempt()
-        if (attempts > MAX_TRIAL_BOOT_ATTEMPTS) {
+        // Counting here: this boot is attempt N, roll back once N exceeds the
+        // budget. Not counting: roll back once the budget is already spent by
+        // earlier launches that never confirmed the bundle.
+        val attempts = if (countAttempt) recordBootAttempt() else trialAttempts()
+        val exhausted = if (countAttempt) {
+            attempts > MAX_TRIAL_BOOT_ATTEMPTS
+        } else {
+            attempts >= MAX_TRIAL_BOOT_ATTEMPTS
+        }
+        if (exhausted) {
             val restored = restorePrevToActive()
             if (!restored) discardActiveOta()
             markFailed(trial)
@@ -114,16 +132,34 @@ internal class RollbackStore(
                     .put("failed_version", trial)
                     .put("attempts", attempts)
                     .put("restored_previous", restored)
+                    .put("counted_on", if (countAttempt) "init" else "launch")
             )
             return BootDecision.ROLLED_BACK
         }
+        if (countAttempt) trackTrialBoot(trial, attempts)
+        return BootDecision.TRIAL
+    }
+
+    /**
+     * Count one trial attempt for [loadedVersion], if it is still on trial.
+     * Called when the bundle is handed to the runtime, at most once per process.
+     *
+     * @return the attempt number, or 0 when the bundle is not on trial.
+     */
+    fun recordTrialLaunch(loadedVersion: String?): Int {
+        if (!isTrialUnconfirmed(loadedVersion)) return 0
+        val attempts = recordBootAttempt()
+        trackTrialBoot(trialVersion(), attempts)
+        return attempts
+    }
+
+    private fun trackTrialBoot(trial: String, attempts: Int) {
         Log.i(TAG, "Trial boot of '$trial' (attempt $attempts of $MAX_TRIAL_BOOT_ATTEMPTS).")
         track(
             LogLevel.INFO,
             "ota_bundle_trial_boot",
             JSONObject().put("version", trial).put("attempt", attempts)
         )
-        return BootDecision.TRIAL
     }
 
     fun markSafe(version: String) {
@@ -146,8 +182,10 @@ internal class RollbackStore(
         writeKv(KEY_FAILED, capped.joinToString(","))
     }
 
+    private fun trialAttempts(): Int = readKv(KEY_TRIAL_ATTEMPTS, "0").toIntOrNull() ?: 0
+
     private fun recordBootAttempt(): Int {
-        val next = (readKv(KEY_TRIAL_ATTEMPTS, "0").toIntOrNull() ?: 0) + 1
+        val next = trialAttempts() + 1
         writeKv(KEY_TRIAL_ATTEMPTS, next.toString())
         return next
     }

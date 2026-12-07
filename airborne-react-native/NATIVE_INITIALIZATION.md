@@ -148,6 +148,9 @@ class MainActivity : ReactActivity() {
 }
 ```
 
+### Note: Rollback of a new bundle.
+A newly installed bundle is on trial until JS calls `markBundleSafe`. Each launch of an unconfirmed bundle uses one trial attempt (`RollbackStore.MAX_TRIAL_BOOT_ATTEMPTS`, currently 2); once they are spent the SDK restores the previous bundle and never offers that version again. An attempt is counted when `airborne.getBundlePath()` hands the bundle out, not when `Airborne` is constructed, so process starts for a push or background work do not use up the trial. Always take the bundle path from `getBundlePath()` (as `getJSBundleFile` does above): a host that launches from another source is never counted, and a bundle that crashes on open is then never rolled back.
+
 ### Note: If your app has a native SplashActivity.
 If your app has a native `SplashActivity` before the `ReactActivity(MainActivity)` then you can listen to the `startApp` callback from the `AirborneInterface` to start the `ReactActivity`, In this case you have to listen to the `startApp` function from the `MainApplication` and start the `MainActivity` as shown in the below code snippet.
 Note that this step is applicable only if your has a splash activity in native.
