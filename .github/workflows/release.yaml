@@ -108,6 +108,32 @@ jobs:
             exit 1
           fi
 
+      - name: Select Xcode 26
+        # Xcode 27 only builds for iOS >= 15.0, but the SDK supports iOS 12.0.
+        # Releases were built on the hosted macos-26 image (Xcode 26), so pick
+        # the newest Xcode 26.x installed on the self-hosted Mac.
+        run: |
+          set -eu
+          best="" best_ver=""
+          for app in /Applications/Xcode*.app; do
+            [ -d "$app" ] || continue
+            ver=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" "$app/Contents/Info.plist" 2>/dev/null || true)
+            echo "found: $app ($ver)"
+            case "$ver" in
+              26|26.*)
+                if [ -z "$best_ver" ] || [ "$(printf '%s\n%s\n' "$best_ver" "$ver" | sort -V | tail -1)" = "$ver" ]; then
+                  best="$app" best_ver="$ver"
+                fi
+                ;;
+            esac
+          done
+          if [ -z "$best" ]; then
+            echo "::error::No Xcode 26.x found in /Applications on this runner (see list above)"
+            exit 1
+          fi
+          echo "DEVELOPER_DIR=$best/Contents/Developer" >> "$GITHUB_ENV"
+          DEVELOPER_DIR="$best/Contents/Developer" xcodebuild -version
+
       - name: Bump podspec version
         run: |
           sed -i '' "s/s.version[[:space:]]*=[[:space:]]*'.*'/s.version          = '${{ github.event.inputs.ios_version }}'/" "$PODSPEC_PATH"
