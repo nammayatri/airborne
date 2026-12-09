@@ -21,7 +21,7 @@ plugins {
 }
 
 android {
-    namespace = "in.juspay.airborne"
+    namespace = "in.nammayatri.airborne"
     compileSdk = 35
 
     defaultConfig {
@@ -52,9 +52,8 @@ android {
     }
 
     buildTypes.configureEach {
-        def moduleName = project.name.replaceAll('-', '_')
-        resValue 'string', "${moduleName}_version", rootProject.ext.airborne_version
-        resValue 'string', "${moduleName}_build_version", rootProject.ext.airborne_build_version
+        resValue 'string', "airborne_ny_version", rootProject.ext.airborne_version
+        resValue 'string', "airborne_ny_build_version", rootProject.ext.airborne_build_version
     }
 
     buildFeatures {
