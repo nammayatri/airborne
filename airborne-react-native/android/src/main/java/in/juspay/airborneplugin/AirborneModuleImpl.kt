@@ -4,7 +4,7 @@ import android.os.Handler
 import android.os.Looper
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.Promise
-import `in`.juspay.airborne.utils.OTAUtils
+import `in`.nammayatri.airborne.utils.OTAUtils
 
 /**
  * Implementation class that handles the actual Airborne operations.

@@ -4,14 +4,14 @@ import android.content.Context
 import android.util.Log
 import androidx.annotation.Keep
 import com.jakewharton.processphoenix.ProcessPhoenix
-import `in`.juspay.airborne.HyperOTAServices
-import `in`.juspay.airborne.LazyDownloadCallback
-import `in`.juspay.airborne.TrackerCallback
-import `in`.juspay.airborne.utils.OTAUtils
+import `in`.nammayatri.airborne.HyperOTAServices
+import `in`.nammayatri.airborne.LazyDownloadCallback
+import `in`.nammayatri.airborne.TrackerCallback
+import `in`.nammayatri.airborne.utils.OTAUtils
 import `in`.juspay.hyperutil.constants.LogLevel
 import org.json.JSONObject
-import `in`.juspay.airborne.analytics.OtaFunnel
-import `in`.juspay.airborne.ota.OTADownloadWorker
+import `in`.nammayatri.airborne.analytics.OtaFunnel
+import `in`.nammayatri.airborne.ota.OTADownloadWorker
 import javax.net.ssl.SSLSocketFactory
 import javax.net.ssl.X509TrustManager
 

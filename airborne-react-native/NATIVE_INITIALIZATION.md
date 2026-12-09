@@ -31,7 +31,7 @@ And extend the `AirborneReactNativeHost` and assign it to the `ReactNativeHost`'
 import android.app.Application
 import `in`.juspay.airborneplugin.Airborne
 import `in`.juspay.airborneplugin.AirborneInterface
-import `in`.juspay.airborne.LazyDownloadCallback
+import `in`.nammayatri.airborne.LazyDownloadCallback
 import `in`.juspay.airborneplugin.AirborneReactNativeHost
 
 class MainApplication : Application(), ReactApplication {

@@ -1,6 +1,6 @@
 package `in`.juspay.airborneplugin
 
-import `in`.juspay.airborne.LazyDownloadCallback
+import `in`.nammayatri.airborne.LazyDownloadCallback
 import `in`.juspay.airborneplugin.Airborne.Companion.defaultLazyCallback
 import org.json.JSONObject
 

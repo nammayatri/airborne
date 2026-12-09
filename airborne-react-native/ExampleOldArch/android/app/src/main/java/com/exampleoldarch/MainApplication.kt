@@ -13,7 +13,7 @@ import com.facebook.react.defaults.DefaultReactNativeHost
 import com.facebook.soloader.SoLoader
 import `in`.juspay.airborneplugin.Airborne
 import `in`.juspay.airborneplugin.AirborneInterface
-import `in`.juspay.airborne.LazyDownloadCallback
+import `in`.nammayatri.airborne.LazyDownloadCallback
 import org.json.JSONObject
 
 class MainApplication : Application(), ReactApplication {

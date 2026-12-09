@@ -34,4 +34,4 @@
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
 
--keep class in.juspay.airborne.** {*;}
+-keep class in.nammayatri.airborne.** {*;}
